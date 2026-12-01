@@ -1,0 +1,196 @@
+
+-- =========================================
+-- BIZPAL COMPLETE MESSAGING DATABASE
+-- =========================================
+
+create extension if not exists pgcrypto;
+
+-- 1. USER PROFILES
+create table if not exists public.profiles (
+    id uuid primary key references auth.users(id)
+        on delete cascade,
+
+    full_name text,
+    phone text unique,
+
+    created_at timestamptz default now()
+);
+
+-- 2. CONVERSATIONS
+create table if not exists public.conversations (
+    id uuid primary key default gen_random_uuid(),
+
+    created_by uuid not null references auth.users(id)
+        on delete cascade,
+
+    business_id uuid references public.businesses(id)
+        on delete cascade,
+
+    conversation_type text not null default 'private'
+        check (conversation_type in ('private', 'business')),
+
+    created_at timestamptz not null default now()
+);
+
+-- 3. CONVERSATION PARTICIPANTS
+create table if not exists public.conversation_participants (
+    id uuid primary key default gen_random_uuid(),
+
+    conversation_id uuid not null
+        references public.conversations(id)
+        on delete cascade,
+
+    user_id uuid not null references auth.users(id)
+        on delete cascade,
+
+    joined_at timestamptz not null default now(),
+
+    last_read_at timestamptz,
+
+    unique (conversation_id, user_id)
+);
+
+-- 4. MESSAGES
+create table if not exists public.messages (
+    id uuid primary key default gen_random_uuid(),
+
+    conversation_id uuid not null
+        references public.conversations(id)
+        on delete cascade,
+
+    sender_id uuid not null
+        references auth.users(id)
+        on delete cascade,
+
+    message_type text not null default 'text'
+        check (
+            message_type in ('text', 'voice', 'image', 'file')
+        ),
+
+    message text,
+
+    file_path text,
+
+    duration_seconds integer
+        check (
+            duration_seconds is null
+            or duration_seconds >= 0
+        ),
+
+    is_read boolean not null default false,
+
+    created_at timestamptz not null default now(),
+
+    constraint valid_message_content check (
+        (
+            message_type = 'text'
+            and message is not null
+            and length(trim(message)) > 0
+        )
+        or
+        (
+            message_type in ('voice', 'image', 'file')
+            and file_path is not null
+        )
+    )
+);
+
+-- 5. INDEXES
+create index if not exists idx_messages_conversation
+on public.messages(conversation_id, created_at desc);
+
+create index if not exists idx_messages_sender
+on public.messages(sender_id);
+
+create index if not exists idx_participants_user
+on public.conversation_participants(user_id);
+
+create index if not exists idx_conversations_created
+on public.conversations(created_at desc);
+
+-- 6. SECURITY FUNCTION
+create or replace function public.is_conversation_member(
+    p_conversation_id uuid,
+    p_user_id uuid
+)
+returns boolean
+language sql
+security definer
+stable
+set search_path = ''
+as $$
+    select exists (
+        select 1
+        from public.conversation_participants
+        where conversation_id = p_conversation_id
+        and user_id = p_user_id
+    );
+$$;
+
+-- 7. ENABLE RLS
+alter table public.profiles enable row level security;
+alter table public.conversations enable row level security;
+alter table public.conversation_participants enable row level security;
+alter table public.messages enable row level security;
+
+-- 8. PROFILE POLICIES
+create policy "Authenticated users view profiles"
+on public.profiles
+for select to authenticated
+using (true);
+
+create policy "Users update own profile"
+on public.profiles
+for update to authenticated
+using (id = (select auth.uid()))
+with check (id = (select auth.uid()));
+
+-- 9. CONVERSATION POLICIES
+create policy "Members view conversations"
+on public.conversations
+for select to authenticated
+using (
+    public.is_conversation_member(id, (select auth.uid()))
+);
+
+create policy "Users create conversations"
+on public.conversations
+for insert to authenticated
+with check (created_by = (select auth.uid()));
+
+-- 10. PARTICIPANT POLICIES
+create policy "Members view participants"
+on public.conversation_participants
+for select to authenticated
+using (
+    public.is_conversation_member(
+        conversation_id,
+        (select auth.uid())
+    )
+);
+
+-- 11. MESSAGE POLICIES
+create policy "Members view messages"
+on public.messages
+for select to authenticated
+using (
+    public.is_conversation_member(
+        conversation_id,
+        (select auth.uid())
+    )
+);
+
+create policy "Members send messages"
+on public.messages
+for insert to authenticated
+with check (
+    sender_id = (select auth.uid())
+    and public.is_conversation_member(
+        conversation_id,
+        (select auth.uid())
+    )
+);
+
+-- 12. ENABLE REALTIME
+alter publication supabase_realtime
+add table public.messages;
