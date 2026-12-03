@@ -1,0 +1,344 @@
+
+-- =========================================
+-- BIZPAL CHAT FOUNDATION
+-- USER AND BUSINESS MESSAGING
+-- =========================================
+
+-- 1. CONVERSATIONS
+create table if not exists public.chat_conversations (
+    id uuid primary key default gen_random_uuid(),
+
+    conversation_type text not null
+        check (conversation_type in ('user', 'business')),
+
+    created_by uuid not null
+        references auth.users(id) on delete cascade,
+
+    created_at timestamptz not null default now()
+);
+
+
+-- 2. PARTICIPANTS
+create table if not exists public.chat_participants (
+    id uuid primary key default gen_random_uuid(),
+
+    conversation_id uuid not null
+        references public.chat_conversations(id)
+        on delete cascade,
+
+    user_id uuid not null
+        references auth.users(id) on delete cascade,
+
+    business_id uuid
+        references public.businesses(id)
+        on delete cascade,
+
+    joined_at timestamptz not null default now()
+);
+
+
+-- 3. PARTICIPANT INDEXES
+create unique index if not exists
+chat_unique_personal_participant
+on public.chat_participants(conversation_id, user_id)
+where business_id is null;
+
+create unique index if not exists
+chat_unique_business_participant
+on public.chat_participants(conversation_id, business_id)
+where business_id is not null;
+
+create index if not exists
+idx_chat_participants_user
+on public.chat_participants(user_id);
+
+create index if not exists
+idx_chat_participants_business
+on public.chat_participants(business_id);
+
+
+-- 4. CHAT MESSAGES
+create table if not exists public.chat_messages (
+    id uuid primary key default gen_random_uuid(),
+
+    conversation_id uuid not null
+        references public.chat_conversations(id)
+        on delete cascade,
+
+    sender_id uuid not null
+        references auth.users(id) on delete cascade,
+
+    sender_business_id uuid
+        references public.businesses(id)
+        on delete set null,
+
+    message_type text not null default 'text'
+        check (message_type in ('text', 'voice')),
+
+    message text,
+
+    file_path text,
+
+    duration_seconds integer
+        check (
+            duration_seconds is null
+            or duration_seconds >= 0
+        ),
+
+    created_at timestamptz not null default now(),
+
+    constraint valid_chat_content check (
+        (message_type = 'text'
+            and message is not null
+            and length(trim(message)) > 0
+            and file_path is null)
+        or
+        (message_type = 'voice'
+            and file_path is not null
+            and message is null)
+    )
+);
+
+
+-- 5. MESSAGE INDEX
+create index if not exists
+idx_chat_messages_conversation
+on public.chat_messages(conversation_id, created_at);
+
+
+-- 6. SECURITY HELPER FUNCTIONS
+create or replace function public.chat_is_participant(
+    p_conversation_id uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+    select exists (
+        select 1
+        from public.chat_participants cp
+        where cp.conversation_id = p_conversation_id
+        and cp.user_id = (select auth.uid())
+    );
+$$;
+
+
+create or replace function public.chat_owns_business(
+    p_business_id uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+    select exists (
+        select 1
+        from public.businesses b
+        where b.id = p_business_id
+        and b.owner_id = (select auth.uid())
+    );
+$$;
+
+
+-- 7. CREATE CONVERSATION FUNCTION
+create or replace function public.create_bizpal_conversation(
+    p_other_user_id uuid,
+    p_my_business_id uuid default null,
+    p_other_business_id uuid default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    v_me uuid := auth.uid();
+    v_conversation_id uuid;
+    v_type text;
+begin
+    if v_me is null then
+        raise exception 'You must be logged in.';
+    end if;
+
+    if p_other_user_id is null
+       or p_other_user_id = v_me then
+        raise exception 'Invalid recipient.';
+    end if;
+
+    if p_my_business_id is not null
+       and not exists (
+           select 1 from public.businesses
+           where id = p_my_business_id
+           and owner_id = v_me
+       ) then
+        raise exception 'You do not own this business.';
+    end if;
+
+    if p_other_business_id is not null
+       and not exists (
+           select 1 from public.businesses
+           where id = p_other_business_id
+           and owner_id = p_other_user_id
+       ) then
+        raise exception 'Recipient business is invalid.';
+    end if;
+
+    if not exists (
+        select 1 from auth.users
+        where id = p_other_user_id
+    ) then
+        raise exception 'Recipient does not exist.';
+    end if;
+
+    v_type := case
+        when p_my_business_id is not null
+          or p_other_business_id is not null
+        then 'business'
+        else 'user'
+    end;
+
+    insert into public.chat_conversations (
+        conversation_type,
+        created_by
+    )
+    values (v_type, v_me)
+    returning id into v_conversation_id;
+
+    insert into public.chat_participants (
+        conversation_id,
+        user_id,
+        business_id
+    )
+    values
+        (v_conversation_id, v_me, p_my_business_id),
+        (v_conversation_id, p_other_user_id, p_other_business_id);
+
+    return v_conversation_id;
+end;
+$$;
+
+
+-- 8. ENABLE SECURITY
+alter table public.chat_conversations
+enable row level security;
+
+alter table public.chat_participants
+enable row level security;
+
+alter table public.chat_messages
+enable row level security;
+
+
+-- 9. REMOVE OLD CHAT POLICIES
+drop policy if exists
+"Chat participants view conversations"
+on public.chat_conversations;
+
+drop policy if exists
+"Users view their chat participants"
+on public.chat_participants;
+
+drop policy if exists
+"Participants read chat messages"
+on public.chat_messages;
+
+drop policy if exists
+"Participants send chat messages"
+on public.chat_messages;
+
+
+-- 10. CONVERSATION POLICY
+create policy "Chat participants view conversations"
+on public.chat_conversations
+for select to authenticated
+using (
+    public.chat_is_participant(id)
+);
+
+
+-- 11. PARTICIPANT POLICY
+create policy "Users view their chat participants"
+on public.chat_participants
+for select to authenticated
+using (
+    public.chat_is_participant(conversation_id)
+);
+
+
+-- 12. READ MESSAGES
+create policy "Participants read chat messages"
+on public.chat_messages
+for select to authenticated
+using (
+    public.chat_is_participant(conversation_id)
+);
+
+
+-- 13. SEND MESSAGES
+create policy "Participants send chat messages"
+on public.chat_messages
+for insert to authenticated
+with check (
+    sender_id = (select auth.uid())
+
+    and public.chat_is_participant(conversation_id)
+
+    and (
+        sender_business_id is null
+        or (
+            public.chat_owns_business(sender_business_id)
+            and exists (
+                select 1
+                from public.chat_participants cp
+                where cp.conversation_id =
+                    chat_messages.conversation_id
+                and cp.user_id = (select auth.uid())
+                and cp.business_id =
+                    chat_messages.sender_business_id
+            )
+        )
+    )
+);
+
+
+-- 14. PERMISSIONS
+grant select on public.chat_conversations
+to authenticated;
+
+grant select on public.chat_participants
+to authenticated;
+
+grant select, insert on public.chat_messages
+to authenticated;
+
+revoke all on function
+public.create_bizpal_conversation(uuid, uuid, uuid)
+from public;
+
+grant execute on function
+public.create_bizpal_conversation(uuid, uuid, uuid)
+to authenticated;
+
+revoke all on function
+public.chat_is_participant(uuid)
+from public;
+
+grant execute on function
+public.chat_is_participant(uuid)
+to authenticated;
+
+revoke all on function
+public.chat_owns_business(uuid)
+from public;
+
+grant execute on function
+public.chat_owns_business(uuid)
+to authenticated;
+
+
+-- =========================================
+-- END OF BIZPAL CHAT FOUNDATION
+-- =========================================
