@@ -1,0 +1,8 @@
+
+ALTER TABLE public.businesses
+ADD COLUMN IF NOT EXISTS slug TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS
+businesses_slug_unique
+ON public.businesses (slug)
+WHERE slug IS NOT NULL;
