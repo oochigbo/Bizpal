@@ -1,0 +1,25 @@
+CREATE UNIQUE INDEX IF NOT EXISTS businesses_slug_unique
+ON public.businesses (slug) WHERE slug IS NOT NULL;
+
+ALTER TABLE public.businesses ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.businesses FROM anon, public;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.businesses TO authenticated;
+
+DROP POLICY IF EXISTS "Users can view own business" ON public.businesses;
+DROP POLICY IF EXISTS "Users can create own business" ON public.businesses;
+DROP POLICY IF EXISTS "Users can update own business" ON public.businesses;
+DROP POLICY IF EXISTS "Users can delete own business" ON public.businesses;
+DROP POLICY IF EXISTS "Anyone can view business by slug" ON public.businesses;
+DROP POLICY IF EXISTS "Public can view business" ON public.businesses;
+
+CREATE POLICY "Users can view own business" ON public.businesses
+FOR SELECT TO authenticated USING (auth.uid() = owner_id);
+
+CREATE POLICY "Users can create own business" ON public.businesses
+FOR INSERT TO authenticated WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "Users can update own business" ON public.businesses
+FOR UPDATE TO authenticated USING (auth.uid() = owner_id) WITH CHECK (auth.uid() = owner_id);
+
+CREATE POLICY "Users can delete own business" ON public.businesses
+FOR DELETE TO authenticated USING (auth.uid() = owner_id);
