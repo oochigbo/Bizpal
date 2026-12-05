@@ -1,0 +1,12 @@
+-- ADD ONLY MISSING COLUMNS - No touch your good code
+ALTER TABLE public.businesses ADD COLUMN IF NOT EXISTS slug TEXT;
+ALTER TABLE public.businesses ADD COLUMN IF NOT EXISTS country TEXT DEFAULT 'Nigeria';
+ALTER TABLE public.businesses ADD COLUMN IF NOT EXISTS state TEXT;
+ALTER TABLE public.businesses ADD COLUMN IF NOT EXISTS lga TEXT;
+ALTER TABLE public.businesses ADD COLUMN IF NOT EXISTS district TEXT;
+ALTER TABLE public.businesses ADD COLUMN IF NOT EXISTS address TEXT;
+ALTER TABLE public.businesses ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now();
+
+-- For slug to work for invite link
+CREATE UNIQUE INDEX IF NOT EXISTS businesses_slug_unique
+ON public.businesses (slug) WHERE slug IS NOT NULL;
