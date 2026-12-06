@@ -1,0 +1,92 @@
+
+-- =========================================
+-- BIZPAL SECURE PHONE LOGIN DATABASE
+-- No SMS or OTP
+-- =========================================
+
+-- 1. Create private phone lookup table
+CREATE TABLE IF NOT EXISTS public.phone_login_lookup (
+    user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    phone TEXT UNIQUE NOT NULL,
+    email TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 2. Protect phone and email lookup information
+ALTER TABLE public.phone_login_lookup
+ENABLE ROW LEVEL SECURITY;
+
+-- No public or authenticated-user access policies.
+-- Only trusted backend code using the service role
+-- should access this table.
+
+-- 3. Automatically save registration details
+CREATE OR REPLACE FUNCTION public.sync_bizpal_phone_login()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    user_phone TEXT;
+    user_name TEXT;
+BEGIN
+    user_phone := NULLIF(
+        TRIM(NEW.raw_user_meta_data ->> 'phone_number'), ''
+    );
+
+    user_name := NULLIF(
+        TRIM(NEW.raw_user_meta_data ->> 'full_name'), ''
+    );
+
+    -- Update existing profile if it exists
+    IF user_name IS NOT NULL THEN
+        UPDATE public.profiles
+        SET updated_at = NOW()
+        WHERE id = NEW.id;
+    END IF;
+
+    -- Save phone and email in the private lookup table
+    IF user_phone IS NOT NULL AND NEW.email IS NOT NULL THEN
+        INSERT INTO public.phone_login_lookup
+            (user_id, phone, email)
+        VALUES
+            (NEW.id, user_phone, NEW.email)
+        ON CONFLICT (user_id)
+        DO UPDATE SET
+            phone = EXCLUDED.phone,
+            email = EXCLUDED.email,
+            updated_at = NOW();
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+-- 4. Attach automatic registration trigger
+DROP TRIGGER IF EXISTS
+    bizpal_phone_login_trigger ON auth.users;
+
+CREATE TRIGGER bizpal_phone_login_trigger
+AFTER INSERT OR UPDATE OF email, raw_user_meta_data
+ON auth.users
+FOR EACH ROW
+EXECUTE FUNCTION public.sync_bizpal_phone_login();
+
+-- 5. Recover phone numbers from existing accounts
+INSERT INTO public.phone_login_lookup
+    (user_id, phone, email)
+SELECT
+    id,
+    TRIM(raw_user_meta_data ->> 'phone_number'),
+    email
+FROM auth.users
+WHERE
+    NULLIF(TRIM(raw_user_meta_data ->> 'phone_number'), '') IS NOT NULL
+    AND email IS NOT NULL
+ON CONFLICT DO NOTHING;
+
+-- =========================================
+-- END OF SETUP
+-- =========================================
