@@ -1,0 +1,23 @@
+
+-- Allow the creator to add themselves and the intended
+-- other participant to a conversation they created.
+
+create policy "Conversation creator adds participants"
+on public.conversation_participants
+for insert
+to authenticated
+with check (
+    exists (
+        select 1
+        from public.conversations c
+        where c.id = conversation_id
+        and c.created_by = (select auth.uid())
+    )
+    and user_id in (
+        select auth.uid()
+        union
+        select cp.user_id
+        from public.conversation_participants cp
+        where cp.conversation_id = conversation_id
+    )
+);
