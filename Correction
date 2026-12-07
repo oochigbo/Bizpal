@@ -1,0 +1,35 @@
+connection
+
+
+
+
+
+void _openSection(int index, VoidCallback? action) {
+  setState(() {
+    selectedIndex = index;
+  });
+
+  // Open the real chat list when Chats is tapped.
+  if (index == 0) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const ChatListScreen(),
+      ),
+    );
+    return;
+  }
+
+  if (action != null) {
+    action();
+  } else {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${_sectionName(index)} screen connection is not set yet.',
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+}
