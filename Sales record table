@@ -1,0 +1,63 @@
+-- 1. Add transaction and payment columns
+ALTER TABLE public.sales_record
+ADD COLUMN IF NOT EXISTS transaction_id UUID DEFAULT gen_random_uuid(),
+ADD COLUMN IF NOT EXISTS payment_method TEXT,
+ADD COLUMN IF NOT EXISTS amount_paid NUMERIC(12,2) DEFAULT 0,
+ADD COLUMN IF NOT EXISTS outstanding_balance NUMERIC(12,2) DEFAULT 0;
+
+-- Backfill transaction_id for any existing rows
+UPDATE public.sales_record
+SET transaction_id = gen_random_uuid()
+WHERE transaction_id IS NULL;
+
+-- 2. Make sure quantity and prices support decimals
+ALTER TABLE public.sales_record
+ALTER COLUMN quantity TYPE NUMERIC(12,2)
+USING quantity::NUMERIC(12,2);
+
+ALTER TABLE public.sales_record
+ALTER COLUMN unit_price TYPE NUMERIC(12,2)
+USING unit_price::NUMERIC(12,2);
+
+ALTER TABLE public.sales_record
+ALTER COLUMN total_amount TYPE NUMERIC(12,2)
+USING total_amount::NUMERIC(12,2);
+
+-- 3. Ensure default UUID generation is set
+ALTER TABLE public.sales_record
+ALTER COLUMN transaction_id SET DEFAULT gen_random_uuid();
+
+-- 4. Add payment method validation safely
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'sales_record_payment_method_check'
+      AND conrelid = 'public.sales_record'::regclass
+  ) THEN
+    ALTER TABLE public.sales_record
+    ADD CONSTRAINT sales_record_payment_method_check
+    CHECK (
+      payment_method IS NULL OR
+      payment_method IN ('Cash', 'Transfer')
+    );
+  END IF;
+END $$;
+
+-- 5. Add payment status validation safely
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'sales_record_payment_status_check'
+      AND conrelid = 'public.sales_record'::regclass
+  ) THEN
+    ALTER TABLE public.sales_record
+    ADD CONSTRAINT sales_record_payment_status_check
+    CHECK (
+      payment_status IN ('Paid', 'Partially Paid', 'Credit')
+    );
+  END IF;
+END $$;
