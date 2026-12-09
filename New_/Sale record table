@@ -1,0 +1,12 @@
+SELECT
+    column_name,
+    data_type,
+    udt_name,
+    is_nullable,
+    column_default,
+    is_generated,
+    generation_expression
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND table_name = 'sales_record'
+ORDER BY ordinal_position;
