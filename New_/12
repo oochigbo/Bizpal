@@ -1,0 +1,7 @@
+
+ALTER TABLE public.sales_record
+ADD COLUMN IF NOT EXISTS transaction_id UUID,
+ADD COLUMN IF NOT EXISTS payment_method TEXT,
+ADD COLUMN IF NOT EXISTS amount_paid NUMERIC DEFAULT 0,
+ADD COLUMN IF NOT EXISTS outstanding_balance NUMERIC DEFAULT 0;
+
