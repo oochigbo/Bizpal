@@ -1,0 +1,13 @@
+
+CREATE TABLE IF NOT EXISTS public.customers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id UUID NOT NULL,
+    name TEXT NOT NULL,
+    phone TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS customers_business_id_idx
+ON public.customers (business_id);
+
+ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
