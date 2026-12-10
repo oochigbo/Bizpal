@@ -1,7 +1,14 @@
+
 SELECT
     column_name,
+    data_type,
     is_generated,
     generation_expression
 FROM information_schema.columns
 WHERE table_schema = 'public'
-AND table_name = 'sales_record';
+AND table_name = 'sales_record'
+AND column_name IN (
+    'total_amount',
+    'payment_status',
+    'created_at'
+);
