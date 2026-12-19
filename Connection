@@ -1,0 +1,108 @@
+Future<void> _startNewChat() async {
+  final nameController = TextEditingController();
+  final phoneController = TextEditingController();
+
+  Map<String, String>? result;
+  try {
+    result = await showDialog>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('New Chat'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: 'Contact Name'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: phoneController,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(labelText: 'Phone Number'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 110),
+            child: ElevatedButton(
+              onPressed: () {
+                final name = nameController.text.trim();
+                if (name.isEmpty) return;
+                Navigator.pop(dialogContext, {
+                  'name': name,
+                  'phone': phoneController.text.trim(),
+                });
+              },
+              child: const Text('Start Chat'),
+            ),
+          ),
+        ],
+      ),
+    );
+  } finally {
+    // Defer disposal slightly so exit animations don't hit disposed controllers.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      nameController.dispose();
+      phoneController.dispose();
+    });
+  }
+
+  if (result == null || !mounted) return;
+
+  final supabase = Supabase.instance.client;
+  final user = supabase.auth.currentUser;
+  if (user == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Please sign in to start a chat.')),
+    );
+    return;
+  }
+
+  final name = result['name']!;
+  final phone = result['phone'] ?? '';
+
+  String? conversationId;
+  try {
+    final created = await supabase
+        .from('conversations')
+        .insert({
+          'contact_name': name,
+          'contact_phone': phone.isEmpty ? null : phone,
+          'business_id': user.id,
+          'created_by': user.id,
+          'last_message': '',
+        })
+        .select('id')
+        .single();
+
+    conversationId = created['id'].toString();
+  } catch (e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not start chat: $e')),
+    );
+    return;
+  }
+
+  if (!mounted) return;
+  await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => ChatScreen(
+        conversationId: conversationId!,
+        contactName: name,
+        senderBusinessId: user.id,
+      ),
+    ),
+  );
+}
