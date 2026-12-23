@@ -1,0 +1,25 @@
+-- Add missing columns if your old table no get am - e no go delete data
+alter table public.sales add column if not exists customer_name text;
+alter table public.sales add column if not exists customer_phone text;
+alter table public.sales add column if not exists total_amount numeric default 0;
+alter table public.sales add column if not exists amount_paid numeric default 0;
+alter table public.sales add column if not exists amount_owing numeric default 0;
+alter table public.sales add column if not exists payment_method text;
+alter table public.sales add column if not exists payment_status text;
+alter table public.sales add column if not exists items jsonb;
+alter table public.sales add column if not exists created_at timestamptz default now();
+
+-- Same for chatting - add missing columns
+alter table public.conversations add column if not exists customer_name text;
+alter table public.conversations add column if not exists customer_phone text;
+alter table public.conversations add column if not exists last_message text;
+
+-- Remove old blocking policy and add new open one
+drop policy if exists "allow all sales" on public.sales;
+create policy "allow all sales" on public.sales for all using (true) with check (true);
+
+drop policy if exists "allow all conversations" on public.conversations;
+create policy "allow all conversations" on public.conversations for all using (true) with check (true);
+
+drop policy if exists "allow all messages" on public.messages;
+create policy "allow all messages" on public.messages for all using (true) with check (true);
