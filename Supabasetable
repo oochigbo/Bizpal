@@ -1,0 +1,78 @@
+supabase table
+
+
+
+
+-- SALES - for Dashboard, History, Debt, Invoice
+create table if not exists public.sales (
+  id uuid primary key default gen_random_uuid(),
+  customer_name text,
+  customer_phone text,
+  total_amount numeric default 0,
+  amount_paid numeric default 0,
+  amount_owing numeric default 0,
+  payment_method text,
+  payment_status text,
+  items jsonb,
+  created_at timestamptz default now()
+);
+
+-- CUSTOMERS - for Customers screen
+create table if not exists public.customers (
+  id uuid primary key default gen_random_uuid(),
+  name text,
+  phone text,
+  total_owing numeric default 0,
+  created_at timestamptz default now()
+);
+
+-- PRODUCTS / STOCK - for Stock screen
+create table if not exists public.products (
+  id uuid primary key default gen_random_uuid(),
+  name text,
+  price numeric default 0,
+  quantity int default 0,
+  created_at timestamptz default now()
+);
+
+-- MARKET LIST - for Market List screen
+create table if not exists public.market_list (
+  id uuid primary key default gen_random_uuid(),
+  item_name text,
+  quantity int default 1,
+  is_bought boolean default false,
+  created_at timestamptz default now()
+);
+
+-- CHATTING - for Bizpal Chats
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  customer_name text,
+  customer_phone text,
+  last_message text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  conversation_id uuid references public.conversations(id) on delete cascade,
+  sender text,
+  message text,
+  created_at timestamptz default now()
+);
+
+-- Allow app to use all of them
+alter table public.sales enable row level security;
+alter table public.customers enable row level security;
+alter table public.products enable row level security;
+alter table public.market_list enable row level security;
+alter table public.conversations enable row level security;
+alter table public.messages enable row level security;
+
+create policy "allow all sales" on public.sales for all using (true) with check (true);
+create policy "allow all customers" on public.customers for all using (true) with check (true);
+create policy "allow all products" on public.products for all using (true) with check (true);
+create policy "allow all market" on public.market_list for all using (true) with check (true);
+create policy "allow all conv" on public.conversations for all using (true) with check (true);
+create policy "allow all msg" on public.messages for all using (true) with check (true);
