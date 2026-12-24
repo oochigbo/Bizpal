@@ -1,0 +1,6 @@
+alter table public.conversations add column if not exists business_id text; -- for Chat
+alter table public.sales add column if not exists business_id text;         -- for Record Sales
+alter table public.customers add column if not exists business_id text;
+alter table public.products add column if not exists business_id text;
+alter table public.market_list add column if not exists business_id text;
+alter table public.messages add column if not exists business_id text;
