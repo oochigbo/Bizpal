@@ -1,0 +1,38 @@
+  Future<void> _handleRecordTap(VoidCallback? action) async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      _showRegisterDialog();
+      return;
+    }
+    final data = await Supabase.instance.client
+        .from('businesses')
+        .select('id')
+        .eq('owner_id', user.id)
+        .maybeSingle();
+    if (!mounted) return;
+    if (data == null) {
+      _showRegisterDialog();
+    } else {
+      action?.call();
+    }
+  }
+
+  void _showRegisterDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Register your business'),
+        content: const Text('You can chat for free, but you must register your business before you can record sales.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Later')),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const BusinessProfilePage()));
+            },
+            child: const Text('Register Now'),
+          ),
+        ],
+      ),
+    );
+  }
