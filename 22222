@@ -1,0 +1,69 @@
+-- 1. SALES - make Record Sales save for Dashboard
+create table if not exists public.sales (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz default now()
+);
+alter table public.sales add column if not exists business_id text;
+alter table public.sales add column if not exists user_id text;
+alter table public.sales add column if not exists customer_name text;
+alter table public.sales add column if not exists customer_phone text;
+alter table public.sales add column if not exists customer_id text;
+alter table public.sales add column if not exists total_amount numeric default 0;
+alter table public.sales add column if not exists total numeric default 0;
+alter table public.sales add column if not exists amount numeric default 0;
+alter table public.sales add column if not exists amount_paid numeric default 0;
+alter table public.sales add column if not exists amount_owing numeric default 0;
+alter table public.sales add column if not exists balance numeric default 0;
+alter table public.sales add column if not exists payment_method text;
+alter table public.sales add column if not exists payment_status text;
+alter table public.sales add column if not exists status text;
+alter table public.sales add column if not exists items jsonb;
+alter table public.sales add column if not exists product_name text;
+alter table public.sales add column if not exists quantity int default 1;
+alter table public.sales add column if not exists price numeric default 0;
+alter table public.sales add column if not exists created_at timestamptz default now();
+
+-- 2. CONVERSATIONS - make Chat work
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz default now()
+);
+alter table public.conversations add column if not exists business_id text;
+alter table public.conversations add column if not exists user_id text;
+alter table public.conversations add column if not exists customer_name text;
+alter table public.conversations add column if not exists customer_phone text;
+alter table public.conversations add column if not exists customer_id text;
+alter table public.conversations add column if not exists name text;
+alter table public.conversations add column if not exists phone text;
+alter table public.conversations add column if not exists title text;
+alter table public.conversations add column if not exists last_message text;
+alter table public.conversations add column if not exists updated_at timestamptz default now();
+
+-- 3. MESSAGES - inside chat
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz default now()
+);
+alter table public.messages add column if not exists business_id text;
+alter table public.messages add column if not exists conversation_id uuid;
+alter table public.messages add column if not exists sender text;
+alter table public.messages add column if not exists sender_id text;
+alter table public.messages add column if not exists message text;
+alter table public.messages add column if not exists content text;
+alter table public.messages add column if not exists text text;
+
+-- 4. Open door - allow app save/read
+alter table public.sales enable row level security;
+alter table public.conversations enable row level security;
+alter table public.messages enable row level security;
+
+drop policy if exists "allow all sales" on public.sales;
+create policy "allow all sales" on public.sales for all using (true) with check (true);
+
+drop policy if exists "allow all conversations" on public.conversations;
+create policy "allow all conversations" on public.conversations for all using (true) with check (true);
+
+drop policy if exists "allow all messages" on public.messages;
+create policy "allow all messages" on public.messages for all using (true) with check (true);
+
+notify pgrst, 'reload schema';
