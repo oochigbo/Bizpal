@@ -1,0 +1,40 @@
+  String money(double v) =>
+      '₦${v.toStringAsFixed(2).replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+\.)'), (m) => '${m[1]},')}';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTotals();
+  }
+
+  Future<void> _loadTotals() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final biz = await Supabase.instance.client
+          .from('businesses')
+          .select('id')
+          .eq('owner_id', user.id)
+          .maybeSingle();
+      if (biz == null) return;
+      final rows = await Supabase.instance.client
+          .from('sales')
+          .select('total_amount, amount_paid, outstanding_balance')
+          .eq('business_id', biz['id']);
+      double t = 0, p = 0, o = 0;
+      for (final r in rows) {
+        t += (r['total_amount'] as num? ?? 0).toDouble();
+        p += (r['amount_paid'] as num? ?? 0).toDouble();
+        o += (r['outstanding_balance'] as num? ?? 0).toDouble();
+      }
+      if (!mounted) return;
+      setState(() {
+        totalSales = t;
+        paymentsReceived = p;
+        outstandingDebt = o;
+        totalTransactions = rows.length;
+      });
+    } catch (e) {
+      debugPrint('Load totals failed: $e');
+    }
+  }
