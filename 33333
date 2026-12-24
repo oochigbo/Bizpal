@@ -1,0 +1,15 @@
+alter table public.sales add column if not exists contact_name text;
+alter table public.sales add column if not exists contact_phone text;
+alter table public.sales add column if not exists contact_id text;
+alter table public.sales add column if not exists business_id text;
+alter table public.sales add column if not exists sale_date timestamptz default now();
+alter table public.sales add column if not exists date timestamptz default now();
+alter table public.sales add column if not exists notes text;
+alter table public.sales add column if not exists note text;
+alter table public.sales add column if not exists discount numeric default 0;
+alter table public.sales add column if not exists subtotal numeric default 0;
+alter table public.sales add column if not exists tax numeric default 0;
+alter table public.sales add column if not exists is_paid boolean default false;
+alter table public.sales add column if not exists due_date timestamptz;
+
+notify pgrst, 'reload schema';
