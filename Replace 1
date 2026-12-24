@@ -1,0 +1,193 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class RecordSaleScreen extends StatefulWidget {
+  const RecordSaleScreen({super.key});
+
+  @override
+  State<RecordSaleScreen> createState() => _RecordSaleScreenState();
+}
+
+class _RecordSaleScreenState extends State<RecordSaleScreen> {
+  static const Color primaryPurple = Color(0xFF6500E8);
+  static const Color deepPurple = Color(0xFF20006B);
+  static const Color background = Color(0xFFF7F5FF);
+  static const Color white = Color(0xFFFFFFFF);
+
+  final _formKey = GlobalKey<FormState>();
+  final customerNameController = TextEditingController();
+  final customerPhoneController = TextEditingController();
+  final amountPaidController = TextEditingController();
+  final List<SaleItemInput> items = [SaleItemInput()];
+
+  String paymentMethod = 'Cash';
+  String paymentStatus = 'Partially Paid';
+
+  double get grandTotal => items.fold(0, (sum, item) => sum + item.total);
+
+  double get amountPaid {
+    if (paymentStatus == 'Paid') return grandTotal;
+    if (paymentStatus == 'Credit') return 0;
+    return double.tryParse(amountPaidController.text) ?? 0;
+  }
+
+  double get outstandingBalance {
+    final balance = grandTotal - amountPaid;
+    return balance < 0 ? 0 : balance;
+  }
+
+  String money(double value) => '₦${value.toStringAsFixed(2)}';
+
+  void refreshTotals() {
+    setState(() {
+      if (paymentStatus == 'Paid') {
+        amountPaidController.text = grandTotal.toStringAsFixed(2);
+      }
+    });
+  }
+
+  void addItem() {
+    setState(() {
+      items.add(SaleItemInput());
+      if (paymentStatus == 'Paid') {
+        amountPaidController.text = grandTotal.toStringAsFixed(2);
+      }
+    });
+  }
+
+  void removeItem(int index) {
+    if (items.length == 1) return;
+    setState(() {
+      items[index].dispose();
+      items.removeAt(index);
+      if (paymentStatus == 'Paid') {
+        amountPaidController.text = grandTotal.toStringAsFixed(2);
+      }
+    });
+  }
+
+  void changePaymentStatus(String? value) {
+    if (value == null) return;
+    setState(() {
+      paymentStatus = value;
+      if (paymentStatus == 'Paid') {
+        amountPaidController.text = grandTotal.toStringAsFixed(2);
+      } else if (paymentStatus == 'Credit') {
+        amountPaidController.text = '0';
+      } else {
+        amountPaidController.clear();
+      }
+    });
+  }
+
+  InputDecoration inputDecoration(String label, {String? hint, Widget? prefixIcon}) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: prefixIcon,
+      filled: true,
+      fillColor: white,
+      labelStyle: const TextStyle(color: deepPurple),
+      hintStyle: const TextStyle(color: primaryPurple),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: primaryPurple.withValues(alpha: 0.25)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: primaryPurple.withValues(alpha: 0.25)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: primaryPurple, width: 2),
+      ),
+    );
+  }
+
+  Widget sectionTitle(String title, IconData icon) {
+    return Row(
+      children: [
+        Icon(icon, color: primaryPurple, size: 23),
+        const SizedBox(width: 10),
+        Text(title, style: const TextStyle(color: deepPurple, fontSize: 17, fontWeight: FontWeight.bold)),
+      ],
+    );
+  }
+
+  Widget buildCustomerSection() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: white, borderRadius: BorderRadius.circular(18)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          sectionTitle('Customer Information', Icons.person_outline),
+          const SizedBox(height: 18),
+          TextFormField(
+            controller: customerNameController,
+            decoration: inputDecoration('Customer Name', hint: 'Enter customer name', prefixIcon: const Icon(Icons.person, color: primaryPurple)),
+            validator: (value) {
+              if (value == null || value.trim().isEmpty) return 'Please enter customer name';
+              return null;
+            },
+          ),
+          const SizedBox(height: 14),
+          TextFormField(
+            controller: customerPhoneController,
+            keyboardType: TextInputType.phone,
+            decoration: inputDecoration('Phone Number (Optional)', hint: 'Enter phone number', prefixIcon: const Icon(Icons.phone, color: primaryPurple)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildItemsSection() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: white, borderRadius: BorderRadius.circular(18)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          sectionTitle('Products Purchased', Icons.shopping_basket_outlined),
+          const SizedBox(height: 6),
+          const Text('Add all the products this customer buys in one sale.', style: TextStyle(color: deepPurple, fontSize: 12)),
+          const SizedBox(height: 16),
+          ...List.generate(items.length, (index) {
+            final item = items[index];
+            return Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: background,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: primaryPurple.withValues(alpha: 0.2)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Item ${index + 1}', style: const TextStyle(color: deepPurple, fontWeight: FontWeight.bold)),
+                      if (items.length > 1)
+                        IconButton(onPressed: () => removeItem(index), icon: const Icon(Icons.delete_outline, color: primaryPurple), tooltip: 'Remove item'),
+                    ],
+                  ),
+                  TextFormField(
+                    controller: item.productNameController,
+                    decoration: inputDecoration('Product Name', hint: 'e.g. Rice, Beans, Baby products'),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) return 'Enter product name';
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: item.quantityController,
+                          keyboardType: const TextInputType.numberWith
